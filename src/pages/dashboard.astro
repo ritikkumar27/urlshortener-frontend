@@ -123,6 +123,8 @@ import '../styles/global.css';
 
 
 <script>
+  import { authFetch, logoutUser } from '../lib/auth';
+
   // 1. Setup Typed Toasts
   type ToastType = 'success' | 'error' | 'info' | 'warning';
   const toastContainer = document.getElementById('toast-container') as HTMLDivElement;
@@ -140,16 +142,9 @@ import '../styles/global.css';
   }
 
   // 2. Auth Guard & Variables
-  const API_URL = import.meta.env.PUBLIC_API_URL;
-
-  // grabbing accessToken from browser Localstorage
-  const token = localStorage.getItem('accessToken');
-    // 3. Kickoff Logic
-  if (!token) {
-    // If there is no token in localStorage, kick them out to the login page immediately
+  if (!localStorage.getItem('accessToken')) {
     window.location.href = '/login';
   } else {
-    // If they have a token, fetch their links
     fetchUserLinks();
   }
 
@@ -175,25 +170,16 @@ import '../styles/global.css';
 
 
   // 4. Fetch Links from Backend
-  async function fetchUserLinks(): Promise<void> {
+    async function fetchUserLinks(): Promise<void> {
     try {
-      const response = await fetch(`${API_URL}/links`, {
+      const response = await authFetch('/links', {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
-          // Pass the JWT token exactly as NestJS expects it
-          'Authorization': `Bearer ${token}` 
-        }
+        },
       });
 
       if (!response.ok) {
-        if (response.status === 401) {
-          // Token is invalid or expired
-          localStorage.removeItem('accessToken');
-          localStorage.removeItem('refreshToken');
-          window.location.href = '/login';
-          return;
-        }
         throw new Error('Failed to fetch links');
       }
 
@@ -271,10 +257,8 @@ import '../styles/global.css';
   }
 
   // 6. Handle Logout
-  logoutBtn?.addEventListener('click', () => {
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('refreshToken');
-    window.location.href = '/login';
+  logoutBtn?.addEventListener('click', async () => {
+    await logoutUser('/login');
   });
 
   // -- Edit and Delete Logic --
@@ -333,19 +317,20 @@ import '../styles/global.css';
     const expiresAt = expiresInput ? new Date(expiresInput).toISOString() : null;
 
     try {
-      const response = await fetch(`${API_URL}/links/${currentActionId}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ 
-          title: title || undefined, 
-          description: description || undefined, 
-          isActive, 
-          expiresAt 
-        })
+      const response = await authFetch(`/links/${currentActionId}`, {
+      method: 'PATCH',
+      headers: {
+       'Content-Type': 'application/json',
+          },
+        body: JSON.stringify({
+       title: title || undefined,
+       description: description || undefined,
+       isActive,
+       expiresAt,
+        }),
       });
+
+
       if (!response.ok) throw new Error('Failed to update link');
       showToast('Link updated successfully!', 'success');
       editModal.close();
@@ -365,12 +350,10 @@ import '../styles/global.css';
   confirmDeleteBtn?.addEventListener('click', async () => {
     if (!currentActionId) return;
     try {
-      const response = await fetch(`${API_URL}/links/${currentActionId}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
+      const response = await authFetch(`/links/${currentActionId}`, {
+     method: 'DELETE',
+   });
+
       if (!response.ok) throw new Error('Failed to delete link');
       showToast('Link deleted successfully!', 'success');
       deleteModal.close();
