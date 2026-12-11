@@ -257,10 +257,8 @@ import '../styles/global.css';
   }
 
   // 6. Handle Logout
-  logoutBtn?.addEventListener('click', () => {
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('refreshToken');
-    window.location.href = '/login';
+  logoutBtn?.addEventListener('click', async () => {
+    await logoutUser('/login');
   });
 
   // -- Edit and Delete Logic --
