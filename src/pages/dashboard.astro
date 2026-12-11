@@ -317,19 +317,20 @@ import '../styles/global.css';
     const expiresAt = expiresInput ? new Date(expiresInput).toISOString() : null;
 
     try {
-      const response = await fetch(`${API_URL}/links/${currentActionId}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ 
-          title: title || undefined, 
-          description: description || undefined, 
-          isActive, 
-          expiresAt 
-        })
+      const response = await authFetch(`/links/${currentActionId}`, {
+      method: 'PATCH',
+      headers: {
+       'Content-Type': 'application/json',
+          },
+        body: JSON.stringify({
+       title: title || undefined,
+       description: description || undefined,
+       isActive,
+       expiresAt,
+        }),
       });
+
+      
       if (!response.ok) throw new Error('Failed to update link');
       showToast('Link updated successfully!', 'success');
       editModal.close();
