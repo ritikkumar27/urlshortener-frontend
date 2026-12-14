@@ -113,6 +113,7 @@ import '../styles/global.css';
 </html>
 
 <script>
+  import { authFetch, logoutUser } from '../lib/auth';
 
   //token check
   const token = localStorage.getItem('accessToken');
@@ -142,12 +143,9 @@ import '../styles/global.css';
 
 
   //logout from homepage
-  logoutBtn?.addEventListener('click', () => {
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('refreshToken');
-    //refresh
-    window.location.reload();
-  })
+  logoutBtn?.addEventListener('click', async () => {
+    await logoutUser('/');
+  });
 
 
 	const API_URL = import.meta.env.PUBLIC_API_URL;
@@ -161,22 +159,23 @@ import '../styles/global.css';
 
 		try{
 
-      const requestHeaders: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
+      const payload = JSON.stringify({
+        originalUrl,
+        ...(customCode ? { customCode } : {}),
+      });
 
-      if(token) {
-        requestHeaders['Authorization'] = `Bearer ${token}`;
-      }
-
-			const response = await fetch(`${API_URL}/links`, {
-				method: 'POST',
-				headers: requestHeaders,
-				body: JSON.stringify({
-					originalUrl,
-					...(customCode ? {customCode} : {})
-				}),
-			});
+      const currentToken = localStorage.getItem('accessToken');
+      const response = currentToken
+        ? await authFetch('/links', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: payload,
+          })
+        : await fetch(`${API_URL}/links`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: payload,
+          });
 
 
 			if(!response.ok){
