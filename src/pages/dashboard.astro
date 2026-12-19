@@ -123,7 +123,7 @@ import '../styles/global.css';
 
 
 <script>
-  import { authFetch, logoutUser } from '../lib/auth';
+  import { authFetch, copyTextToClipboard, extractErrorMessage, logoutUser } from '../lib/auth';
 
   // 1. Setup Typed Toasts
   type ToastType = 'success' | 'error' | 'info' | 'warning';
@@ -141,19 +141,27 @@ import '../styles/global.css';
     }, 3000);
   }
 
-  // 2. Auth Guard & Variables
-  if (!localStorage.getItem('accessToken')) {
-    window.location.href = '/login';
-  } else {
-    fetchUserLinks();
-  }
-
   // DOM Elements
   const loadingState = document.getElementById('loading-state') as HTMLDivElement;
   const tableContainer = document.getElementById('table-container') as HTMLDivElement;
   const emptyState = document.getElementById('empty-state') as HTMLDivElement;
   const tableBody = document.getElementById('links-table-body') as HTMLTableSectionElement;
   const logoutBtn = document.getElementById('logout-btn') as HTMLButtonElement;
+
+  type DashboardViewState = 'loading' | 'table' | 'empty' | 'error';
+
+  function setViewState(state: DashboardViewState): void {
+    loadingState.classList.toggle('hidden', state !== 'loading');
+    tableContainer.classList.toggle('hidden', state !== 'table');
+    emptyState.classList.toggle('hidden', state !== 'empty');
+  }
+
+  // 2. Auth Guard & Kickoff
+  if (!localStorage.getItem('accessToken')) {
+    window.location.href = '/login';
+  } else {
+    fetchUserLinks();
+  }
 
   interface Link {
     id: string;
@@ -170,7 +178,10 @@ import '../styles/global.css';
 
 
   // 4. Fetch Links from Backend
-    async function fetchUserLinks(): Promise<void> {
+  async function fetchUserLinks(): Promise<void> {
+    setViewState('loading');
+    tableBody.innerHTML = '';
+
     try {
       const response = await authFetch('/links', {
         method: 'GET',
@@ -180,7 +191,8 @@ import '../styles/global.css';
       });
 
       if (!response.ok) {
-        throw new Error('Failed to fetch links');
+        const message = await extractErrorMessage(response, 'Failed to fetch links');
+        throw new Error(message);
       }
 
       const result = await response.json();
@@ -188,21 +200,22 @@ import '../styles/global.css';
       renderLinks(links);
     } catch (err) {
       console.error(err);
-      showToast('Could not load your links. Please try again.', 'error');
-      loadingState.classList.add('hidden');
+      setViewState('error');
+      showToast(
+        err instanceof Error ? err.message : 'Could not load your links. Please try again.',
+        'error',
+      );
     }
   }
 
   // 5. Render Data to the HTML Table
   function renderLinks(links: Link[]): void {
-    loadingState.classList.add('hidden'); // Hide the spinner
-
     if (links.length === 0) {
-      emptyState.classList.remove('hidden'); // Show empty state message
+      setViewState('empty');
       return;
     }
 
-    tableContainer.classList.remove('hidden'); // Show the table
+    setViewState('table');
 
     links.forEach(link => {
       const row = document.createElement('tr');
@@ -245,12 +258,16 @@ import '../styles/global.css';
     // Attach event listeners to all newly created copy buttons
     const copyButtons = document.querySelectorAll('.copy-btn');
     copyButtons.forEach(btn => {
-      btn.addEventListener('click', (e: Event) => {
+      btn.addEventListener('click', async (e: Event) => {
         const target = e.currentTarget as HTMLButtonElement;
         const url = target.getAttribute('data-url');
-        if (url) {
-          navigator.clipboard.writeText(url);
+        if (!url) return;
+
+        const copied = await copyTextToClipboard(url);
+        if (copied) {
           showToast('Short link copied!', 'success');
+        } else {
+          showToast('Could not copy link. Clipboard permission denied.', 'error');
         }
       });
     });
@@ -318,27 +335,28 @@ import '../styles/global.css';
 
     try {
       const response = await authFetch(`/links/${currentActionId}`, {
-      method: 'PATCH',
-      headers: {
-       'Content-Type': 'application/json',
-          },
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+        },
         body: JSON.stringify({
-       title: title || undefined,
-       description: description || undefined,
-       isActive,
-       expiresAt,
+          title: title.trim(),
+          description: description.trim(),
+          isActive,
+          expiresAt,
         }),
       });
 
+      if (!response.ok) {
+        const message = await extractErrorMessage(response, 'Failed to update link');
+        showToast(message, 'error');
+        return;
+      }
 
-      if (!response.ok) throw new Error('Failed to update link');
       showToast('Link updated successfully!', 'success');
       editModal.close();
-      
-      // Refresh the table data
-      tableBody.innerHTML = '';
-      loadingState.classList.remove('hidden');
-      fetchUserLinks();
+
+      await fetchUserLinks();
     } catch (err) {
       console.error(err);
       showToast('Error updating link', 'error');
@@ -351,17 +369,19 @@ import '../styles/global.css';
     if (!currentActionId) return;
     try {
       const response = await authFetch(`/links/${currentActionId}`, {
-     method: 'DELETE',
-   });
+        method: 'DELETE',
+      });
 
-      if (!response.ok) throw new Error('Failed to delete link');
+      if (!response.ok) {
+        const message = await extractErrorMessage(response, 'Failed to delete link');
+        showToast(message, 'error');
+        return;
+      }
+
       showToast('Link deleted successfully!', 'success');
       deleteModal.close();
-      
-      // Refresh the table data
-      tableBody.innerHTML = '';
-      loadingState.classList.remove('hidden');
-      fetchUserLinks();
+
+      await fetchUserLinks();
     } catch (err) {
       console.error(err);
       showToast('Error deleting link', 'error');
