@@ -80,6 +80,7 @@ import '../styles/global.css';
 </html>
 
 <script>
+    import { extractErrorMessage } from '../lib/auth';
 
     type ToastType = 'success' | 'error' | 'info' | 'warning';
     const toastContainer = document.getElementById('toast-container') as HTMLDivElement;
@@ -118,12 +119,11 @@ import '../styles/global.css';
                 }),
             });
             if (!response.ok) {
-                const errorData = await response.json();
-                // Handle NestJS error format (sometimes an array of Zod validation messages)
-                const errorMessage = Array.isArray(errorData.message) 
-                    ? errorData.message[0] 
-                    : errorData.message;
-                showToast(errorMessage || 'Registration failed', 'error');
+                const errorMessage = await extractErrorMessage(
+                    response,
+                    'Registration failed',
+                );
+                showToast(errorMessage, 'error');
                 return;
             }
             // Success! Backend returns { user, accessToken, refreshToken }

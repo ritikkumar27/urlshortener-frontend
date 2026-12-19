@@ -103,3 +103,45 @@ export async function logoutUser(redirectTo = '/login'): Promise<void> {
   localStorage.removeItem('refreshToken');
   window.location.href = redirectTo;
 }
+
+export async function extractErrorMessage(
+  response: Response,
+  fallback: string,
+): Promise<string> {
+  try {
+    const raw = await response.text();
+    if (!raw) return `${fallback} (HTTP ${response.status})`;
+
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed?.message) && parsed.message.length > 0) {
+        return String(parsed.message[0]);
+      }
+      if (typeof parsed?.message === 'string' && parsed.message.trim()) {
+        return parsed.message;
+      }
+      if (typeof parsed?.error === 'string' && parsed.error.trim()) {
+        return parsed.error;
+      }
+    } catch {
+      const trimmed = raw.trim();
+      if (trimmed && !trimmed.startsWith('<') && trimmed.length < 200) {
+        return trimmed;
+      }
+    }
+  } catch {
+    // Ignore body read error
+  }
+
+  return `${fallback} (HTTP ${response.status})`;
+}
+
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (!navigator.clipboard?.writeText) return false;
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}

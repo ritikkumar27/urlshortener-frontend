@@ -77,7 +77,7 @@ import '../styles/global.css';
 
 
 <script>
-
+  import { extractErrorMessage } from '../lib/auth';
 
   // 1. Setup Typed Toasts
   type ToastType = 'success' | 'error' | 'info' | 'warning';
@@ -114,12 +114,11 @@ import '../styles/global.css';
         body: JSON.stringify({ email: email, password: password }),
       });
       if (!response.ok) {
-        const errorData = await response.json();
-        // Handle NestJS error format
-        const errorMessage = Array.isArray(errorData.message) 
-            ? errorData.message[0] 
-            : errorData.message;
-        showToast(errorMessage || 'Login failed. Check your credentials.', 'error');
+        const errorMessage = await extractErrorMessage(
+          response,
+          'Login failed. Check your credentials.',
+        );
+        showToast(errorMessage, 'error');
         return;
       }
       // Success! Backend returns { user, accessToken, refreshToken }

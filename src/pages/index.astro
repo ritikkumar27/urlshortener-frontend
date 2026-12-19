@@ -113,7 +113,7 @@ import '../styles/global.css';
 </html>
 
 <script>
-  import { authFetch, logoutUser } from '../lib/auth';
+  import { authFetch, copyTextToClipboard, extractErrorMessage, logoutUser } from '../lib/auth';
 
   //token check
   const token = localStorage.getItem('accessToken');
@@ -153,6 +153,12 @@ import '../styles/global.css';
 	form?.addEventListener('submit', async (e) => {
 		e.preventDefault();
 
+		resultContainer?.classList.add('hidden');
+		resultContainer?.classList.remove('flex');
+		if (shortenedUrlInput) {
+			shortenedUrlInput.value = '';
+		}
+
 		const formData = new FormData(form);
 		const originalUrl = formData.get('originalUrl');
     const customCode = formData.get('customCode');
@@ -178,10 +184,9 @@ import '../styles/global.css';
           });
 
 
-			if(!response.ok){
-				const errorData = await response.json();
-				// alert(`Error: ${errorData.message || 'Something went wrong'}`);
-        showToast(errorData.message || 'Something went wrng', 'error');
+			if (!response.ok) {
+				const errorMessage = await extractErrorMessage(response, 'Something went wrong');
+				showToast(errorMessage, 'error');
 				return;
 			}
 
@@ -206,18 +211,22 @@ import '../styles/global.css';
 		}
 	});
 
-	copyBtn?.addEventListener('click', () => {
-		if(shortenedUrlInput?.value){
-			navigator.clipboard.writeText(shortenedUrlInput.value);
+	copyBtn?.addEventListener('click', async () => {
+		if (!shortenedUrlInput?.value) return;
 
-      showToast('Link copied to clipboard!', 'success');
-
-			const originalText = copyBtn.innerText;
-			copyBtn.innerText = 'Copied';
-			setTimeout(() => {
-				copyBtn.innerText = originalText;
-			}, 2000);
+		const copied = await copyTextToClipboard(shortenedUrlInput.value);
+		if (!copied) {
+			showToast('Could not copy to clipboard. Please copy manually.', 'error');
+			return;
 		}
+
+		showToast('Link copied to clipboard!', 'success');
+
+		const originalText = copyBtn.innerText;
+		copyBtn.innerText = 'Copied';
+		setTimeout(() => {
+			copyBtn.innerText = originalText;
+		}, 2000);
 	});
 
 
