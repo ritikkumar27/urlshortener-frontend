@@ -1,4 +1,9 @@
-const API_URL = import.meta.env.PUBLIC_API_URL;
+function getApiUrl(): string {
+  if (typeof import.meta !== 'undefined' && import.meta.env?.PUBLIC_API_URL) {
+    return import.meta.env.PUBLIC_API_URL;
+  }
+  return 'http://localhost:3000/api/v1';
+}
 
 // Single-flight lock so simultaneous 401s only send ONE /auth/refresh request
 let refreshPromise: Promise<string | null> | null = null;
@@ -19,7 +24,7 @@ async function refreshAccessToken(): Promise<string | null> {
     if (!refreshToken) return null;
 
     try {
-      const response = await fetch(`${API_URL}/auth/refresh`, {
+      const response = await fetch(`${getApiUrl()}/auth/refresh`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken }),
@@ -56,7 +61,7 @@ export async function authFetch(
   const headers = new Headers(options.headers);
   headers.set('Authorization', `Bearer ${token}`);
 
-  let response = await fetch(`${API_URL}${path}`, {
+  let response = await fetch(`${getApiUrl()}${path}`, {
     ...options,
     headers,
   });
@@ -71,7 +76,7 @@ export async function authFetch(
     const retryHeaders = new Headers(options.headers);
     retryHeaders.set('Authorization', `Bearer ${newToken}`);
 
-    response = await fetch(`${API_URL}${path}`, {
+    response = await fetch(`${getApiUrl()}${path}`, {
       ...options,
       headers: retryHeaders,
     });
@@ -89,7 +94,7 @@ export async function logoutUser(redirectTo = '/login'): Promise<void> {
   const refreshToken = localStorage.getItem('refreshToken');
   if (refreshToken) {
     try {
-      await fetch(`${API_URL}/auth/logout`, {
+      await fetch(`${getApiUrl()}/auth/logout`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken }),
