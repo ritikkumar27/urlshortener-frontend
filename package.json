@@ -9,6 +9,8 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
+    "check": "astro check",
+    "test": "node --experimental-strip-types --test src/lib/auth.test.ts",
     "astro": "astro"
   },
   "dependencies": {
