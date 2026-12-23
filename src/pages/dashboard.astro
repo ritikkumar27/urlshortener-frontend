@@ -1,11 +1,15 @@
 ---
 import '../styles/global.css';
+import { buildProductionCsp } from '../lib/ui';
+
+const csp = buildProductionCsp(import.meta.env.PUBLIC_API_URL);
 ---
 
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
+    {import.meta.env.PROD && <meta http-equiv="Content-Security-Policy" content={csp} />}
     <title>Dashboard | URL Shortener</title>
   </head>
   <body>
@@ -97,7 +101,7 @@ import '../styles/global.css';
             </label>
 
             <div class="modal-action">
-              <button type="button" class="btn" onclick="document.getElementById('edit-modal').close()">Cancel</button>
+              <button type="button" id="cancel-edit-btn" class="btn">Cancel</button>
               <button type="submit" class="btn btn-primary">Save Changes</button>
             </div>
           </form>
@@ -125,22 +129,10 @@ import '../styles/global.css';
 
 <script>
   import { authFetch, copyTextToClipboard, extractErrorMessage, logoutUser } from '../lib/auth';
+  import { createLinkRow, showToast, type DashboardLink } from '../lib/ui';
 
-  // 1. Setup Typed Toasts
-  type ToastType = 'success' | 'error' | 'info' | 'warning';
+  // 1. Toast Container
   const toastContainer = document.getElementById('toast-container') as HTMLDivElement;
-
-  function showToast(message: string, type: ToastType = 'info'): void {
-    if (!toastContainer) return;
-    const alertDiv = document.createElement('div');
-    alertDiv.className = `alert alert-${type} shadow-lg transition-opacity duration-300`;
-    alertDiv.innerHTML = `<span>${message}</span>`;
-    toastContainer.appendChild(alertDiv);
-    setTimeout(() => {
-      alertDiv.style.opacity = '0';
-      setTimeout(() => alertDiv.remove(), 300);
-    }, 3000);
-  }
 
   // DOM Elements
   const loadingState = document.getElementById('loading-state') as HTMLDivElement;
@@ -164,20 +156,6 @@ import '../styles/global.css';
     fetchUserLinks();
   }
 
-  interface Link {
-    id: string;
-    shortCode: string;
-    originalUrl: string;
-    isActive: boolean;
-    createdAt: string;
-    title?: string;
-    description?: string;
-    expiresAt?: string;
-    shortUrl?: string;
-  }
-
-
-
   // 4. Fetch Links from Backend
   async function fetchUserLinks(): Promise<void> {
     setViewState('loading');
@@ -197,12 +175,13 @@ import '../styles/global.css';
       }
 
       const result = await response.json();
-      const links: Link[] = Array.isArray(result) ? result : result.data;
+      const links: DashboardLink[] = Array.isArray(result) ? result : result.data;
       renderLinks(links);
     } catch (err) {
       console.error(err);
       setViewState('error');
       showToast(
+        toastContainer,
         err instanceof Error ? err.message : 'Could not load your links. Please try again.',
         'error',
       );
@@ -210,7 +189,7 @@ import '../styles/global.css';
   }
 
   // 5. Render Data to the HTML Table
-  function renderLinks(links: Link[]): void {
+  function renderLinks(links: DashboardLink[]): void {
     if (links.length === 0) {
       setViewState('empty');
       return;
@@ -219,41 +198,7 @@ import '../styles/global.css';
     setViewState('table');
 
     links.forEach(link => {
-      const row = document.createElement('tr');
-      const shortUrl = link.shortUrl || `/${link.shortCode}`;
-      
-      row.innerHTML = `
-
-        <td>
-          <a href="${shortUrl}" target="_blank" rel="noopener noreferrer" class="link link-primary font-medium text-lg">
-            /${link.shortCode}
-          </a>
-        </td>
-
-        <td class="max-w-[200px] sm:max-w-xs truncate text-base-content/80" title="${link.originalUrl}">
-          ${link.originalUrl}
-        </td>
-
-        <td>
-          <div class="badge ${link.isActive ? 'badge-success' : 'badge-error'} badge-sm text-white">
-            ${link.isActive ? 'Active' : 'Inactive'}
-          </div>
-        </td>
-
-        <td class="text-sm text-base-content/70">
-          ${new Date(link.createdAt).toLocaleDateString()}
-        </td>
-
-        <td>
-          <div class="flex gap-2">
-            <button class="btn btn-sm btn-secondary copy-btn" data-url="${shortUrl}">Copy</button>
-            <button class="btn btn-sm btn-info edit-btn" data-id="${link.id}" data-title="${link.title || ''}" data-description="${link.description || ''}" data-expires="${link.expiresAt || ''}" data-active="${link.isActive}">Edit</button>
-            <button class="btn btn-sm btn-error delete-btn" data-id="${link.id}">Delete</button>
-          </div>
-        </td>
-        
-      `;
-      tableBody.appendChild(row);
+      tableBody.appendChild(createLinkRow(link));
     });
 
     // Attach event listeners to all newly created copy buttons
@@ -266,9 +211,9 @@ import '../styles/global.css';
 
         const copied = await copyTextToClipboard(url);
         if (copied) {
-          showToast('Short link copied!', 'success');
+          showToast(toastContainer, 'Short link copied!', 'success');
         } else {
-          showToast('Could not copy link. Clipboard permission denied.', 'error');
+          showToast(toastContainer, 'Could not copy link. Clipboard permission denied.', 'error');
         }
       });
     });
@@ -285,7 +230,10 @@ import '../styles/global.css';
   const editModal = document.getElementById('edit-modal') as HTMLDialogElement;
   const deleteModal = document.getElementById('delete-modal') as HTMLDialogElement;
   const editForm = document.getElementById('edit-form') as HTMLFormElement;
+  const cancelEditBtn = document.getElementById('cancel-edit-btn') as HTMLButtonElement;
   const confirmDeleteBtn = document.getElementById('confirm-delete-btn') as HTMLButtonElement;
+
+  cancelEditBtn?.addEventListener('click', () => editModal.close());
 
   // event delegation on tble body to handle dynamic buttorn
 
@@ -350,17 +298,17 @@ import '../styles/global.css';
 
       if (!response.ok) {
         const message = await extractErrorMessage(response, 'Failed to update link');
-        showToast(message, 'error');
+        showToast(toastContainer, message, 'error');
         return;
       }
 
-      showToast('Link updated successfully!', 'success');
+      showToast(toastContainer, 'Link updated successfully!', 'success');
       editModal.close();
 
       await fetchUserLinks();
     } catch (err) {
       console.error(err);
-      showToast('Error updating link', 'error');
+      showToast(toastContainer, 'Error updating link', 'error');
     }
   });
 
@@ -375,17 +323,17 @@ import '../styles/global.css';
 
       if (!response.ok) {
         const message = await extractErrorMessage(response, 'Failed to delete link');
-        showToast(message, 'error');
+        showToast(toastContainer, message, 'error');
         return;
       }
 
-      showToast('Link deleted successfully!', 'success');
+      showToast(toastContainer, 'Link deleted successfully!', 'success');
       deleteModal.close();
 
       await fetchUserLinks();
     } catch (err) {
       console.error(err);
-      showToast('Error deleting link', 'error');
+      showToast(toastContainer, 'Error deleting link', 'error');
     }
   });
 
