@@ -1,11 +1,15 @@
 ---
 import '../styles/global.css';
+import { buildProductionCsp } from '../lib/ui';
+
+const csp = buildProductionCsp(import.meta.env.PUBLIC_API_URL);
 ---
 
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
+    {import.meta.env.PROD && <meta http-equiv="Content-Security-Policy" content={csp} />}
     <title>Register | URL Shortener</title>
   </head>
   <body>
@@ -84,21 +88,9 @@ import '../styles/global.css';
 
 <script>
     import { extractErrorMessage } from '../lib/auth';
+    import { showToast } from '../lib/ui';
 
-    type ToastType = 'success' | 'error' | 'info' | 'warning';
     const toastContainer = document.getElementById('toast-container') as HTMLDivElement;
-
-    function showToast(message: string, type: ToastType = 'info'): void {
-        if (!toastContainer) return;
-        const alertDiv = document.createElement('div');
-        alertDiv.className = `alert alert-${type} shadow-lg transition-opacity duration-300`;
-        alertDiv.innerHTML = `<span>${message}</span>`;
-        toastContainer.appendChild(alertDiv);
-        setTimeout(() => {
-            alertDiv.style.opacity = '0';
-            setTimeout(() => alertDiv.remove(), 300);
-        }, 3000);
-    }
 
 
     const form = document.getElementById('register-form') as HTMLFormElement;
@@ -126,7 +118,7 @@ import '../styles/global.css';
                     response,
                     'Registration failed',
                 );
-                showToast(errorMessage, 'error');
+                showToast(toastContainer, errorMessage, 'error');
                 return;
             }
             // Success! Backend returns { user, accessToken, refreshToken }
@@ -135,7 +127,7 @@ import '../styles/global.css';
             // Save tokens securely in localStorage
             localStorage.setItem('accessToken', data.accessToken);
             localStorage.setItem('refreshToken', data.refreshToken);
-            showToast('Account created successfully! Redirecting...', 'success');
+            showToast(toastContainer, 'Account created successfully! Redirecting...', 'success');
             form.reset();
             
             // Redirect to the dashboard (we will build this later!)
@@ -144,7 +136,7 @@ import '../styles/global.css';
             }, 1500);
         } catch (err) {
             console.error(err);
-            showToast('Failed to connect to Server.', 'error');
+            showToast(toastContainer, 'Failed to connect to Server.', 'error');
         }
     });
 
