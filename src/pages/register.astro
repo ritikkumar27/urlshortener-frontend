@@ -105,6 +105,7 @@ const csp = buildProductionCsp(import.meta.env.PUBLIC_API_URL);
         try {
             const response = await fetch(`${API_URL}/auth/register`, {
                 method: 'POST',
+                credentials: 'include',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                 email,
@@ -121,12 +122,8 @@ const csp = buildProductionCsp(import.meta.env.PUBLIC_API_URL);
                 showToast(toastContainer, errorMessage, 'error');
                 return;
             }
-            // Success! Backend returns { user, accessToken, refreshToken }
-            const data = await response.json();
-            
-            // Save tokens securely in localStorage
-            localStorage.setItem('accessToken', data.accessToken);
-            localStorage.setItem('refreshToken', data.refreshToken);
+            // Backend sets HttpOnly accessToken and refreshToken cookies
+            await response.json();
             showToast(toastContainer, 'Account created successfully! Redirecting...', 'success');
             form.reset();
             
