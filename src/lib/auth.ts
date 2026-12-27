@@ -5,41 +5,36 @@ function getApiUrl(): string {
   return 'http://localhost:3000/api/v1';
 }
 
-// Single-flight lock so simultaneous 401s only send ONE /auth/refresh request
-let refreshPromise: Promise<string | null> | null = null;
+export interface AuthUser {
+  id: string;
+  email: string;
+  role: 'USER' | 'ADMIN';
+  name?: string | null;
+}
 
-export function clearSessionAndRedirect(): void {
-  localStorage.removeItem('accessToken');
-  localStorage.removeItem('refreshToken');
+// Single-flight lock so simultaneous 401s only send ONE /auth/refresh request
+let refreshPromise: Promise<boolean> | null = null;
+
+export function redirectToLogin(): void {
   window.location.href = '/login';
 }
 
-async function refreshAccessToken(): Promise<string | null> {
+export async function refreshAccessToken(): Promise<boolean> {
   if (refreshPromise) {
     return refreshPromise;
   }
 
   refreshPromise = (async () => {
-    const refreshToken = localStorage.getItem('refreshToken');
-    if (!refreshToken) return null;
-
     try {
       const response = await fetch(`${getApiUrl()}/auth/refresh`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken }),
+        body: '{}',
       });
-
-      if (!response.ok) {
-        return null;
-      }
-
-      const data = await response.json();
-      localStorage.setItem('accessToken', data.accessToken);
-      localStorage.setItem('refreshToken', data.refreshToken);
-      return data.accessToken as string;
+      return response.ok;
     } catch {
-      return null;
+      return false;
     } finally {
       refreshPromise = null;
     }
@@ -52,37 +47,25 @@ export async function authFetch(
   path: string,
   options: RequestInit = {},
 ): Promise<Response> {
-  const token = localStorage.getItem('accessToken');
-  if (!token) {
-    clearSessionAndRedirect();
-    throw new Error('Not authenticated');
-  }
-
-  const headers = new Headers(options.headers);
-  headers.set('Authorization', `Bearer ${token}`);
-
   let response = await fetch(`${getApiUrl()}${path}`, {
     ...options,
-    headers,
+    credentials: 'include',
   });
 
   if (response.status === 401) {
-    const newToken = await refreshAccessToken();
-    if (!newToken) {
-      clearSessionAndRedirect();
+    const refreshed = await refreshAccessToken();
+    if (!refreshed) {
+      redirectToLogin();
       throw new Error('Session expired');
     }
 
-    const retryHeaders = new Headers(options.headers);
-    retryHeaders.set('Authorization', `Bearer ${newToken}`);
-
     response = await fetch(`${getApiUrl()}${path}`, {
       ...options,
-      headers: retryHeaders,
+      credentials: 'include',
     });
 
     if (response.status === 401) {
-      clearSessionAndRedirect();
+      redirectToLogin();
       throw new Error('Session expired');
     }
   }
@@ -90,22 +73,42 @@ export async function authFetch(
   return response;
 }
 
-export async function logoutUser(redirectTo = '/login'): Promise<void> {
-  const refreshToken = localStorage.getItem('refreshToken');
-  if (refreshToken) {
-    try {
-      await fetch(`${getApiUrl()}/auth/logout`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken }),
+export async function getCurrentUser(): Promise<AuthUser | null> {
+  try {
+    let response = await fetch(`${getApiUrl()}/auth/me`, {
+      method: 'GET',
+      credentials: 'include',
+    });
+
+    if (response.status === 401) {
+      const refreshed = await refreshAccessToken();
+      if (!refreshed) return null;
+
+      response = await fetch(`${getApiUrl()}/auth/me`, {
+        method: 'GET',
+        credentials: 'include',
       });
-    } catch {
-      // Still clear local session even if backend is unreachable
     }
+
+    if (!response.ok) return null;
+    return (await response.json()) as AuthUser;
+  } catch {
+    return null;
+  }
+}
+
+export async function logoutUser(redirectTo = '/login'): Promise<void> {
+  try {
+    await fetch(`${getApiUrl()}/auth/logout`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+  } catch {
+    // Still redirect even if backend is unreachable
   }
 
-  localStorage.removeItem('accessToken');
-  localStorage.removeItem('refreshToken');
   window.location.href = redirectTo;
 }
 
