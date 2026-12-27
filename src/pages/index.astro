@@ -117,12 +117,8 @@ const csp = buildProductionCsp(import.meta.env.PUBLIC_API_URL);
 </html>
 
 <script>
-  import { authFetch, copyTextToClipboard, extractErrorMessage, logoutUser } from '../lib/auth';
+  import { authFetch, copyTextToClipboard, extractErrorMessage, getCurrentUser, logoutUser } from '../lib/auth';
   import { showToast } from '../lib/ui';
-
-  //token check
-  const token = localStorage.getItem('accessToken');
-
 
 	const form = document.getElementById('shorten-form') as HTMLFormElement;
 	const resultContainer = document.getElementById('result-container');
@@ -135,14 +131,19 @@ const csp = buildProductionCsp(import.meta.env.PUBLIC_API_URL);
   const navLoggedIn = document.getElementById('nav-logged-in') as HTMLDivElement;
   const logoutBtn = document.getElementById('logout-btn') as HTMLButtonElement;
 
-  //navbar visiblity toggle
-  if(token) {
-    navLoggedIn?.classList.remove('hidden');
-    navLoggedIn?.classList.add('flex');
-  }else {
-    navLoggedOut?.classList.remove('hidden');
-    navLoggedOut?.classList.add('flex');
-  }
+  // Navbar session check via HttpOnly cookie (/auth/me)
+  let isAuthenticated = false;
+  (async () => {
+    const user = await getCurrentUser();
+    isAuthenticated = Boolean(user);
+    if (isAuthenticated) {
+      navLoggedIn?.classList.remove('hidden');
+      navLoggedIn?.classList.add('flex');
+    } else {
+      navLoggedOut?.classList.remove('hidden');
+      navLoggedOut?.classList.add('flex');
+    }
+  })();
 
 
   //logout from homepage
@@ -173,8 +174,7 @@ const csp = buildProductionCsp(import.meta.env.PUBLIC_API_URL);
         ...(customCode ? { customCode } : {}),
       });
 
-      const currentToken = localStorage.getItem('accessToken');
-      const response = currentToken
+      const response = isAuthenticated
         ? await authFetch('/links', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -182,6 +182,7 @@ const csp = buildProductionCsp(import.meta.env.PUBLIC_API_URL);
           })
         : await fetch(`${API_URL}/links`, {
             method: 'POST',
+            credentials: 'include',
             headers: { 'Content-Type': 'application/json' },
             body: payload,
           });
