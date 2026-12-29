@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { validateProductionApiUrl } from '../src/lib/env-guard.ts';
 
-function readEnvFileVar(filePath: string, key: string): string | undefined {
+function readEnvFileVar(filePath, key) {
   if (!existsSync(filePath)) return undefined;
   const content = readFileSync(filePath, 'utf8');
   for (const rawLine of content.split(/\r?\n/)) {
