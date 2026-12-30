@@ -83,59 +83,53 @@ jobs:
     if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
-      - name: Deploy via SSH (Cloudflare Tunnel Access or Direct)
-        if: ${{ secrets.SSH_PRIVATE_KEY != '' && secrets.SSH_HOST != '' }}
+      - name: Trigger Homelab Deploy
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_USER: ${{ secrets.SSH_USER || 'duckworth' }}
+          SSH_USER: ${{ secrets.SSH_USER }}
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
-        run: |
-          set -euo pipefail
-          install -d -m 700 ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-
-          if [ -n "$CF_ACCESS_CLIENT_ID" ] && [ -n "$CF_ACCESS_CLIENT_SECRET" ]; then
-            curl -fsSL -o /tmp/cloudflared.deb https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
-            sudo dpkg -i /tmp/cloudflared.deb
-            cat > ~/.ssh/config <<EOF
-          Host ${SSH_HOST}
-            HostName ${SSH_HOST}
-            User ${SSH_USER}
-            IdentityFile ~/.ssh/id_ed25519
-            StrictHostKeyChecking accept-new
-            ProxyCommand cloudflared access ssh --hostname %h --id ${CF_ACCESS_CLIENT_ID} --secret ${CF_ACCESS_CLIENT_SECRET}
-          EOF
-          else
-            cat > ~/.ssh/config <<EOF
-          Host ${SSH_HOST}
-            HostName ${SSH_HOST}
-            User ${SSH_USER}
-            IdentityFile ~/.ssh/id_ed25519
-            StrictHostKeyChecking accept-new
-          EOF
-          fi
-          chmod 600 ~/.ssh/config
-
-          ssh "$SSH_HOST" "/srv/scripts/deploy-urlshortener.sh"
-
-      - name: Deploy via Signed Webhook (Alternative)
-        if: ${{ secrets.SSH_PRIVATE_KEY == '' && secrets.DEPLOY_WEBHOOK_URL != '' && secrets.DEPLOY_WEBHOOK_SECRET != '' }}
-        env:
           DEPLOY_WEBHOOK_URL: ${{ secrets.DEPLOY_WEBHOOK_URL }}
           DEPLOY_WEBHOOK_SECRET: ${{ secrets.DEPLOY_WEBHOOK_SECRET }}
         run: |
           set -euo pipefail
-          PAYLOAD="{\"repo\":\"${GITHUB_REPOSITORY}\",\"sha\":\"${GITHUB_SHA}\"}"
-          SIG="sha256=$(printf '%s' "$PAYLOAD" | openssl dgst -sha256 -hmac "$DEPLOY_WEBHOOK_SECRET" -hex | awk '{print $NF}')"
-          curl -fsS -X POST "$DEPLOY_WEBHOOK_URL" \
-            -H "Content-Type: application/json" \
-            -H "X-Hub-Signature-256: $SIG" \
-            -d "$PAYLOAD"
 
-      - name: Notice if homelab deploy secrets are not configured yet
-        if: ${{ secrets.SSH_PRIVATE_KEY == '' && secrets.DEPLOY_WEBHOOK_URL == '' }}
-        run: |
-          echo "GHCR image pushed successfully. Configure SSH_HOST/SSH_PRIVATE_KEY (or DEPLOY_WEBHOOK_URL) secrets to enable automatic homelab deploy." >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "${SSH_PRIVATE_KEY:-}" ] && [ -n "${SSH_HOST:-}" ]; then
+            install -d -m 700 ~/.ssh
+            printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+            chmod 600 ~/.ssh/id_ed25519
+            TARGET_USER="${SSH_USER:-duckworth}"
+
+            if [ -n "${CF_ACCESS_CLIENT_ID:-}" ] && [ -n "${CF_ACCESS_CLIENT_SECRET:-}" ]; then
+              curl -fsSL -o /tmp/cloudflared.deb https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
+              sudo dpkg -i /tmp/cloudflared.deb
+              cat > ~/.ssh/config <<EOF
+          Host ${SSH_HOST}
+            HostName ${SSH_HOST}
+            User ${TARGET_USER}
+            IdentityFile ~/.ssh/id_ed25519
+            StrictHostKeyChecking accept-new
+            ProxyCommand cloudflared access ssh --hostname %h --id ${CF_ACCESS_CLIENT_ID} --secret ${CF_ACCESS_CLIENT_SECRET}
+          EOF
+            else
+              cat > ~/.ssh/config <<EOF
+          Host ${SSH_HOST}
+            HostName ${SSH_HOST}
+            User ${TARGET_USER}
+            IdentityFile ~/.ssh/id_ed25519
+            StrictHostKeyChecking accept-new
+          EOF
+            fi
+            chmod 600 ~/.ssh/config
+            ssh "$SSH_HOST" "/srv/scripts/deploy-urlshortener.sh"
+          elif [ -n "${DEPLOY_WEBHOOK_URL:-}" ] && [ -n "${DEPLOY_WEBHOOK_SECRET:-}" ]; then
+            PAYLOAD="{\"repo\":\"${GITHUB_REPOSITORY}\",\"sha\":\"${GITHUB_SHA}\"}"
+            SIG="sha256=$(printf '%s' "$PAYLOAD" | openssl dgst -sha256 -hmac "$DEPLOY_WEBHOOK_SECRET" -hex | awk '{print $NF}')"
+            curl -fsS -X POST "$DEPLOY_WEBHOOK_URL" \
+              -H "Content-Type: application/json" \
+              -H "X-Hub-Signature-256: $SIG" \
+              -d "$PAYLOAD"
+          else
+            echo "GHCR image pushed successfully. Configure SSH_HOST/SSH_PRIVATE_KEY (or DEPLOY_WEBHOOK_URL) secrets to enable automatic homelab deploy." >> "$GITHUB_STEP_SUMMARY"
+          fi
